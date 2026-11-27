@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     minicpm_model_name: str = "minicpm-ocr"
     minicpm_layout_device: str = "cpu"
 
+    s3_endpoint: str = ""
+    s3_access_key: str = "minioadmin"
+    s3_secret_key: str = "minioadmin"
+    s3_bucket: str = "rag-documents"
+    s3_public_url: str = ""
+    cors_origins: str = "*"
+    service_public_url: str = "http://localhost:8000"
+    mcp_api_key: str = ""
+
     child_chunk_tokens: int = 400
     parent_chunk_tokens: int = 1200
     chunk_overlap_tokens: int = 60

@@ -208,8 +208,16 @@ export default function PdfViewer({ docId, highlight, onClose }) {
       }
 
       setLoading(true)
+      const fallbackUrl = `/api/documents/${encodeURIComponent(docId)}/file`
+      let source = fallbackUrl
       try {
-        loadingTask = pdfjsLib.getDocument(`/api/documents/${encodeURIComponent(docId)}/file`)
+        const response = await fetch(`/api/documents/${encodeURIComponent(docId)}/url`)
+        if (response.ok) source = (await response.json()).url || fallbackUrl
+      } catch (urlError) {
+        source = fallbackUrl
+      }
+      try {
+        loadingTask = pdfjsLib.getDocument(source)
         const document = await loadingTask.promise
         if (cancelled) {
           document.destroy()
@@ -225,6 +233,28 @@ export default function PdfViewer({ docId, highlight, onClose }) {
         setPdfDoc(document)
         setLoading(false)
       } catch (loadError) {
+        if (source !== fallbackUrl) {
+          try {
+            loadingTask = pdfjsLib.getDocument(fallbackUrl)
+            const document = await loadingTask.promise
+            if (cancelled) {
+              document.destroy()
+              return
+            }
+            const firstPage = await document.getPage(1)
+            if (cancelled) {
+              document.destroy()
+              return
+            }
+            setFirstPageWidth(firstPage.getViewport({ scale: 1 }).width)
+            setNumPages(document.numPages)
+            setPdfDoc(document)
+            setLoading(false)
+            return
+          } catch (fallbackError) {
+            loadError = fallbackError
+          }
+        }
         if (!cancelled) {
           setError(loadError.message || 'PDF 加载失败')
           setLoading(false)
