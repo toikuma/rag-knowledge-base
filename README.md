@@ -8,7 +8,7 @@ RAG 引擎基于 **LlamaIndex**（非自研），切块/检索/后处理/查询�
 
 ```
 backend/app/rag/   LlamaIndex 引擎层（配置驱动）
-  ├─ settings.py        内网 bge-m3 embedding + LLM 接入
+  ├─ settings.py        OpenAI 兼容 embedding + LLM 接入
   ├─ nodes.py           MinerU block → TextNode（kb_doc/page_idx/bbox/标题层级），页眉频率过滤
   ├─ indexing.py        Qdrant 向量 + docstore 持久化，增删
   ├─ bm25.py            中文 BM25 适配器（jieba + rank_bm25，BaseRetriever）
@@ -74,12 +74,6 @@ npm run dev            # http://localhost:5173
 配置 `S3_ENDPOINT` 后启用：PDF 原件存 MinIO，启动时自动建 bucket、迁移本地旧文件；前端和 MCP 均通过预签名 URL 直读 MinIO，失败自动降级到本服务文件接口。
 
 ```bash
-# 方式一：本机二进制（当前环境使用）
-brew install minio
-MINIO_ROOT_USER=<随机> MINIO_ROOT_PASSWORD=<随机> \
-  minio server --address 127.0.0.1:9000 --console-address 127.0.0.1:9001 ~/.local/share/minio-data
-
-# 方式二：Docker（镜像可拉取的环境）
 docker compose up -d
 ```
 
@@ -106,7 +100,7 @@ CORS 说明：MinIO 不支持 S3 PutBucketCors API，默认放行所有源（已
 
 - `PARSER_DEFAULT`：`mineru`（云API）或 `minicpm`（本地 MiniCPM-OCR SDK，需 `pip install minicpm-ocr` 并部署识别服务，配置 `MINICPM_API_URL`=服务地址、`MINICPM_MODEL_NAME`、可选 `MINICPM_LAYOUT_DEVICE`，参考 https://github.com/OpenBMB/MiniCPM-OCR）
 - Embedding/LLM 均为 OpenAI 兼容接口（可指向 OpenAI、DeepSeek、硅基流动等）
-- `RERANK_BASE_URL` 配置后自动启用重排（如硅基流动 `https://api.siliconflow.cn/v1` + `BAAI/bge-reranker-v2-m3`；内网 bge 服务 `http://192.168.30.2:8197/v1` + `bge-reranker-v2-m3`，无需 Key）
+- `RERANK_BASE_URL` 配置后自动启用重排（如硅基流动 `https://api.siliconflow.cn/v1` + `BAAI/bge-reranker-v2-m3`；自建 bge-reranker 服务填其地址即可，无鉴权时 Key 留空）
 - 未配置 `LLM_API_KEY` 时退化为纯检索模式，仍可验证引用高亮链路
 - 数据默认存于 `backend/data/`（PDF原件、解析结果、chunk元数据、Qdrant、BM25索引）
 
