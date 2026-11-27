@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+
 from .config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -15,11 +16,14 @@ class S3Store:
             return
         import boto3
         from botocore.config import Config
+
         self.client = boto3.client(
-            "s3", endpoint_url=settings.s3_endpoint,
+            "s3",
+            endpoint_url=settings.s3_endpoint,
             aws_access_key_id=settings.s3_access_key,
             aws_secret_access_key=settings.s3_secret_key,
-            config=Config(signature_version="s3v4", retries={"max_attempts": 3}))
+            config=Config(signature_version="s3v4", retries={"max_attempts": 3}),
+        )
         self._ensure_bucket()
         self._ensure_cors(settings.cors_origins)
 
@@ -31,36 +35,43 @@ class S3Store:
             logger.info("created bucket %s", self.bucket)
 
     def _ensure_cors(self, origins: str):
-        rules = [{
-            "AllowedOrigins": [o.strip() for o in origins.split(",") if o.strip()],
-            "AllowedMethods": ["GET", "HEAD"],
-            "AllowedHeaders": ["*"],
-            "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
-            "MaxAgeSeconds": 3600,
-        }]
+        rules = [
+            {
+                "AllowedOrigins": [o.strip() for o in origins.split(",") if o.strip()],
+                "AllowedMethods": ["GET", "HEAD"],
+                "AllowedHeaders": ["*"],
+                "ExposeHeaders": ["Content-Length", "Content-Range", "Accept-Ranges", "ETag"],
+                "MaxAgeSeconds": 3600,
+            }
+        ]
         try:
-            self.client.put_bucket_cors(Bucket=self.bucket,
-                                        CORSConfiguration={"CORSRules": rules})
+            self.client.put_bucket_cors(Bucket=self.bucket, CORSConfiguration={"CORSRules": rules})
             logger.info("bucket cors configured")
         except Exception as e:
             if "NotImplemented" in str(e):
-                logger.info("MinIO 不支持 PutBucketCors，使用服务端 CORS 配置"
-                            "（默认放行所有源，可用 MINIO_API_CORS_ALLOW_ORIGIN 收紧）")
+                logger.info(
+                    "MinIO 不支持 PutBucketCors，使用服务端 CORS 配置"
+                    "（默认放行所有源，可用 MINIO_API_CORS_ALLOW_ORIGIN 收紧）"
+                )
             else:
                 logger.warning("put_bucket_cors failed: %s", e)
 
     def upload_pdf(self, doc_id: str, data: bytes):
         if not self.enabled:
             return
-        self.client.put_object(Bucket=self.bucket, Key=f"{doc_id}/source.pdf",
-                               Body=data, ContentType="application/pdf")
+        self.client.put_object(
+            Bucket=self.bucket, Key=f"{doc_id}/source.pdf", Body=data, ContentType="application/pdf"
+        )
 
     def presigned_url(self, doc_id: str, expires: int = 3600) -> str:
         url = self.client.generate_presigned_url(
-            "get_object", Params={"Bucket": self.bucket, "Key": f"{doc_id}/source.pdf"},
-            ExpiresIn=expires)
+            "get_object",
+            Params={"Bucket": self.bucket, "Key": f"{doc_id}/source.pdf"},
+            ExpiresIn=expires,
+        )
         if self.public_url:
             from urllib.parse import urlsplit, urlunsplit
+
             parts = urlsplit(url)
             public = urlsplit(self.public_url)
             url = urlunsplit((public.scheme, public.netloc, parts.path, parts.query, ""))

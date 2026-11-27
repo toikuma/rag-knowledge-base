@@ -1,0 +1,28 @@
+[chunk]
+split_type = "sentence"      # sentence / hierarchical / semantic / sentence_window
+chunk_size = 512
+chunk_overlap = 50
+chunk_sizes = [2048, 512, 128]   # hierarchical
+window_size = 3                  # sentence_window
+breakpoint_percentile_threshold = 95  # semantic
+
+[retrieval]
+retriever = "fusion"         # fusion(向量+BM25) / vector / bm25
+fusion_mode = "relative_score"   # relative_score(归一化加权,RAGFlow思想) / reciprocal_rank(RRF) / dist_based_score / simple
+vector_weight = 0.3
+bm25_weight = 0.7
+similarity_top_k = 20        # 首轮召回放大(kotaemon)
+enable_mmr = false           # 向量检索MMR多样性(kotaemon)
+enable_query_expansion = false   # QueryFusion多查询扩展(调LLM)
+num_queries = 4
+
+[postprocess]
+rerank_enabled = true        # 需配置对应的 rerank 服务
+rerank_type = "http"         # http(cohere/bge 兼容 /rerank) / jev(JEV /systemone) / llm(通用LLM选择)
+rerank_top_n = 8
+score_threshold = 0.0        # 绝对相似度阈值
+relative_score_gap = 0.0     # 相对分差裁剪(QAnything思想),0=关闭
+long_context_reorder = false
+
+[query_transform]
+type = "none"                # none / hyde / stepback

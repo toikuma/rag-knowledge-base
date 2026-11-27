@@ -3,7 +3,9 @@ import json
 import time
 import zipfile
 from pathlib import Path
+
 import httpx
+
 from ..config import get_settings
 from ..models import Block, PageInfo, ParsedDocument
 from .base import BaseParser
@@ -17,8 +19,14 @@ def extract_text(node) -> str:
     if isinstance(node, list):
         return "".join(extract_text(n) for n in node)
     if isinstance(node, dict):
-        for key in ("text", "content", "title_content", "paragraph_content",
-                    "table_body", "equation_content"):
+        for key in (
+            "text",
+            "content",
+            "title_content",
+            "paragraph_content",
+            "table_body",
+            "equation_content",
+        ):
             if key in node:
                 return extract_text(node[key])
         return ""
@@ -30,8 +38,13 @@ def with_retries(fn, attempts=4, delay=5):
     for i in range(attempts):
         try:
             return fn()
-        except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError,
-                httpx.ConnectTimeout, httpx.ReadTimeout) as e:
+        except (
+            httpx.ConnectError,
+            httpx.ReadError,
+            httpx.RemoteProtocolError,
+            httpx.ConnectTimeout,
+            httpx.ReadTimeout,
+        ) as e:
             last = e
             time.sleep(delay * (i + 1))
     raise last
@@ -48,11 +61,19 @@ class MinerUParser(BaseParser):
 
     def parse(self, pdf_path: Path) -> ParsedDocument:
         with httpx.Client(timeout=60, trust_env=False) as client:
-            resp = client.post(f"{API_BASE}/file-urls/batch", headers=self.headers, json={
-                "files": [{"name": pdf_path.name, "is_ocr": True,
-                           "data_id": pdf_path.parent.name}],
-                "model_version": "vlm",
-                "enable_formula": True, "enable_table": True, "language": "ch"})
+            resp = client.post(
+                f"{API_BASE}/file-urls/batch",
+                headers=self.headers,
+                json={
+                    "files": [
+                        {"name": pdf_path.name, "is_ocr": True, "data_id": pdf_path.parent.name}
+                    ],
+                    "model_version": "vlm",
+                    "enable_formula": True,
+                    "enable_table": True,
+                    "language": "ch",
+                },
+            )
             result = resp.json()
             if result.get("code") != 0:
                 raise RuntimeError(f"MinerU申请上传链接失败: {result.get('msg')}")
@@ -70,11 +91,11 @@ class MinerUParser(BaseParser):
                     raise RuntimeError("MinerU解析超时")
                 time.sleep(8)
                 try:
-                    r = client.get(f"{API_BASE}/extract-results/batch/{batch_id}",
-                                   headers=self.headers)
+                    r = client.get(
+                        f"{API_BASE}/extract-results/batch/{batch_id}", headers=self.headers
+                    )
                     data = r.json()
-                except (httpx.ConnectError, httpx.ReadError,
-                        httpx.RemoteProtocolError, ValueError):
+                except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError, ValueError):
                     continue
                 if data.get("code") != 0:
                     raise RuntimeError(f"MinerU查询任务失败: {data.get('msg')}")
@@ -100,19 +121,26 @@ class MinerUParser(BaseParser):
                     markdown = zf.read(n).decode("utf-8")
                     break
             pages = []
-            middle_name = next((n for n in names
-                                if n.endswith("middle.json") or n.endswith("layout.json")), None)
+            middle_name = next(
+                (n for n in names if n.endswith("middle.json") or n.endswith("layout.json")), None
+            )
             if middle_name:
                 middle = json.loads(zf.read(middle_name))
                 for p in middle.get("pdf_info", []):
                     size = p.get("page_size") or [0, 0]
-                    pages.append(PageInfo(page_idx=p.get("page_idx", len(pages)),
-                                          width=float(size[0]), height=float(size[1])))
+                    pages.append(
+                        PageInfo(
+                            page_idx=p.get("page_idx", len(pages)),
+                            width=float(size[0]),
+                            height=float(size[1]),
+                        )
+                    )
             return parsed_from_content_list(content_list, pages, markdown)
 
 
-def parsed_from_content_list(content_list, pages: list[PageInfo],
-                             markdown: str = "") -> ParsedDocument:
+def parsed_from_content_list(
+    content_list, pages: list[PageInfo], markdown: str = ""
+) -> ParsedDocument:
     if isinstance(content_list, list) and content_list and isinstance(content_list[0], list):
         flat = []
         for page_idx, page_items in enumerate(content_list):
@@ -134,8 +162,12 @@ def parsed_from_content_list(content_list, pages: list[PageInfo],
             x0, top, x1, bott = [float(v) for v in bbox]
             x0, x1 = min(x0, x1), max(x0, x1)
             top, bott = min(top, bott), max(top, bott)
-            bbox = [x0 / 1000.0 * page.width, top / 1000.0 * page.height,
-                    x1 / 1000.0 * page.width, bott / 1000.0 * page.height]
+            bbox = [
+                x0 / 1000.0 * page.width,
+                top / 1000.0 * page.height,
+                x1 / 1000.0 * page.width,
+                bott / 1000.0 * page.height,
+            ]
         else:
             bbox = []
         itype = item.get("type", "text")
@@ -150,8 +182,10 @@ def parsed_from_content_list(content_list, pages: list[PageInfo],
             text = extract_text(item.get("text") or content)
             btype = "title"
         elif itype == "table":
-            parts = [extract_text(item.get("table_caption") or ""),
-                     item.get("table_body") or extract_text(item.get("content") or "")]
+            parts = [
+                extract_text(item.get("table_caption") or ""),
+                item.get("table_body") or extract_text(item.get("content") or ""),
+            ]
             text = "\n".join(p for p in parts if p)
             btype = "table"
         elif itype == "equation":
@@ -165,7 +199,6 @@ def parsed_from_content_list(content_list, pages: list[PageInfo],
             btype = "text"
         if not str(text).strip():
             continue
-        blocks.append(Block(type=btype, text=str(text), page_idx=page_idx,
-                            bbox=bbox, level=level))
+        blocks.append(Block(type=btype, text=str(text), page_idx=page_idx, bbox=bbox, level=level))
     ordered_pages = [page_map[k] for k in sorted(page_map)]
     return ParsedDocument(markdown=markdown, blocks=blocks, pages=ordered_pages)

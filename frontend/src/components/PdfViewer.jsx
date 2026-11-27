@@ -43,10 +43,13 @@ function PdfPage({ pdfDoc, pageNumber, scale, highlight, registerPage, onNavigat
   const [rendered, setRendered] = useState(false)
   const [pageError, setPageError] = useState('')
 
-  const setPageElement = useCallback((element) => {
-    pageRef.current = element
-    registerPage(pageNumber, element)
-  }, [pageNumber, registerPage])
+  const setPageElement = useCallback(
+    (element) => {
+      pageRef.current = element
+      registerPage(pageNumber, element)
+    },
+    [pageNumber, registerPage]
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -295,9 +298,8 @@ export default function PdfViewer({ docId, highlight, onClose }) {
     setCurrentPage(visiblePage)
   }
 
-  const fitScale = firstPageWidth && availableWidth
-    ? Math.max(0.2, (availableWidth - 32) / firstPageWidth)
-    : 1
+  const fitScale =
+    firstPageWidth && availableWidth ? Math.max(0.2, (availableWidth - 32) / firstPageWidth) : 1
   const scale = fitScale * zoom
 
   if (!docId) {
@@ -305,7 +307,11 @@ export default function PdfViewer({ docId, highlight, onClose }) {
       <aside className="pdf-panel pdf-placeholder">
         <div className="pdf-placeholder-icon">PDF</div>
         <h2>原文预览</h2>
-        <p>点击回答中的引用编号或来源卡片<br />在这里查看 PDF 原文与高亮位置</p>
+        <p>
+          点击回答中的引用编号或来源卡片
+          <br />
+          在这里查看 PDF 原文与高亮位置
+        </p>
       </aside>
     )
   }
@@ -318,7 +324,9 @@ export default function PdfViewer({ docId, highlight, onClose }) {
           <span>原文预览</span>
         </div>
         <div className="pdf-toolbar-controls">
-          <span className="pdf-page-count">{currentPage} / {numPages || '–'}</span>
+          <span className="pdf-page-count">
+            {currentPage} / {numPages || '–'}
+          </span>
           <button
             type="button"
             title="缩小"
@@ -339,15 +347,27 @@ export default function PdfViewer({ docId, highlight, onClose }) {
             +
           </button>
           <span className="toolbar-divider" />
-          <button type="button" title="关闭" aria-label="关闭 PDF" onClick={onClose}>×</button>
+          <button type="button" title="关闭" aria-label="关闭 PDF" onClick={onClose}>
+            ×
+          </button>
         </div>
       </header>
 
       <div className="pdf-scroll" ref={scrollRef} onScroll={handleScroll}>
         {(loading || error) && (
           <div className="pdf-state">
-            {loading && <><span className="large-spinner" /><p>正在加载 PDF…</p></>}
-            {error && <><div className="pdf-state-error">!</div><p>{error}</p></>}
+            {loading && (
+              <>
+                <span className="large-spinner" />
+                <p>正在加载 PDF…</p>
+              </>
+            )}
+            {error && (
+              <>
+                <div className="pdf-state-error">!</div>
+                <p>{error}</p>
+              </>
+            )}
           </div>
         )}
         {pdfDoc && (

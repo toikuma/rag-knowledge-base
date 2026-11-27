@@ -49,9 +49,10 @@ function renderNodes(nodes, citations, onCitationClick) {
 }
 
 function MarkdownAnswer({ answer, citations, onCitationClick }) {
-  const wrap = (Tag) => function MarkdownNode({ children }) {
-    return <Tag>{renderNodes(children, citations, onCitationClick)}</Tag>
-  }
+  const wrap = (Tag) =>
+    function MarkdownNode({ children }) {
+      return <Tag>{renderNodes(children, citations, onCitationClick)}</Tag>
+    }
 
   return (
     <div className="markdown-content">
@@ -95,7 +96,8 @@ function CitationCards({ citations, onCitationClick }) {
               <span>第 {citation.page_idx + 1} 页</span>
             </span>
             <span className="citation-card-text">
-              {citation.text.slice(0, 80)}{citation.text.length > 80 ? '…' : ''}
+              {citation.text.slice(0, 80)}
+              {citation.text.length > 80 ? '…' : ''}
             </span>
           </span>
           <span className="citation-card-arrow">›</span>

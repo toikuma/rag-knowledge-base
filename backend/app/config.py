@@ -1,4 +1,5 @@
 from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +25,10 @@ class Settings(BaseSettings):
     rerank_api_key: str = ""
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
     rerank_score_threshold: float = 0.0
+    jev_base_url: str = ""
+    jev_api_key: str = ""
+    jev_model: str = "jev-preview"
+    jev_batch_tokens: int = 30000
 
     minicpm_api_url: str = ""
     minicpm_api_key: str = ""

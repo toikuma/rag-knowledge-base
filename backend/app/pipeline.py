@@ -1,11 +1,9 @@
 import logging
-from .bm25 import bm25_index
-from .chunking import chunk_document
-from .embedding import embed_texts
-from .models import DocumentMeta
+
 from .parsers import get_parser
+from .rag.engine import get_engine
+from .s3store import get_s3store
 from .storage import storage
-from .vectorstore import vectorstore
 
 logger = logging.getLogger(__name__)
 
@@ -19,17 +17,13 @@ def process_document(doc_id: str):
             parser = get_parser(meta.parser)
             parsed = parser.parse(storage.pdf_path(doc_id))
             storage.save_parsed(doc_id, parsed)
-        chunks = chunk_document(parsed, doc_id, meta.filename)
-        if not chunks:
+        chunk_count = get_engine().index_document(doc_id)
+        if chunk_count == 0:
             raise RuntimeError("解析结果为空，未能生成任何文本块")
-        storage.save_chunks(doc_id, chunks)
-        vectors = embed_texts([c.text for c in chunks])
-        vectorstore.upsert(chunks, vectors)
-        meta.chunk_count = len(chunks)
+        meta.chunk_count = chunk_count
         meta.page_count = len(parsed.pages)
         meta.status = "ready"
         storage.save_meta(meta)
-        bm25_index.rebuild(storage.all_chunks())
     except Exception as e:
         logger.exception("document processing failed: %s", doc_id)
         meta.status = "error"
@@ -38,6 +32,11 @@ def process_document(doc_id: str):
 
 
 def delete_document(doc_id: str):
-    vectorstore.delete_doc(doc_id)
+    get_engine().delete_document(doc_id)
+    try:
+        store = get_s3store()
+        if store.enabled:
+            store.client.delete_object(Bucket=store.bucket, Key=f"{doc_id}/source.pdf")
+    except Exception:
+        logger.warning("s3 delete failed for %s", doc_id)
     storage.delete_doc(doc_id)
-    bm25_index.rebuild(storage.all_chunks())

@@ -14,9 +14,11 @@ export default function App() {
     try {
       const result = await getDocuments()
       setDocuments(result)
-      setSelectedDocIds((current) => current.filter((docId) => (
-        result.some((document) => document.doc_id === docId && document.status === 'ready')
-      )))
+      setSelectedDocIds((current) =>
+        current.filter((docId) =>
+          result.some((document) => document.doc_id === docId && document.status === 'ready')
+        )
+      )
       setRefreshError('')
     } catch (error) {
       setRefreshError(error.message || '文档列表加载失败')
@@ -28,11 +30,9 @@ export default function App() {
   }, [loadDocuments])
 
   function handleToggle(docId) {
-    setSelectedDocIds((current) => (
-      current.includes(docId)
-        ? current.filter((id) => id !== docId)
-        : [...current, docId]
-    ))
+    setSelectedDocIds((current) =>
+      current.includes(docId) ? current.filter((id) => id !== docId) : [...current, docId]
+    )
   }
 
   async function handleUpload(file) {

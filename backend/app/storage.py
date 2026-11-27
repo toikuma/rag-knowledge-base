@@ -1,6 +1,7 @@
 import json
 import shutil
 from pathlib import Path
+
 from .config import get_settings
 from .models import Chunk, DocumentMeta, ParsedDocument
 
@@ -25,16 +26,19 @@ class Storage:
 
     def save_parsed(self, doc_id: str, parsed: ParsedDocument):
         (self.doc_dir(doc_id) / "parsed.json").write_text(
-            parsed.model_dump_json(indent=1), encoding="utf-8")
+            parsed.model_dump_json(indent=1), encoding="utf-8"
+        )
 
     def load_parsed(self, doc_id: str) -> ParsedDocument:
         return ParsedDocument.model_validate_json(
-            (self.doc_dir(doc_id) / "parsed.json").read_text(encoding="utf-8"))
+            (self.doc_dir(doc_id) / "parsed.json").read_text(encoding="utf-8")
+        )
 
     def save_chunks(self, doc_id: str, chunks: list[Chunk]):
         (self.doc_dir(doc_id) / "chunks.json").write_text(
             json.dumps([c.model_dump() for c in chunks], ensure_ascii=False, indent=1),
-            encoding="utf-8")
+            encoding="utf-8",
+        )
 
     def load_chunks(self, doc_id: str) -> list[Chunk]:
         p = self.doc_dir(doc_id) / "chunks.json"
@@ -44,11 +48,13 @@ class Storage:
 
     def save_meta(self, meta: DocumentMeta):
         (self.doc_dir(meta.doc_id) / "meta.json").write_text(
-            meta.model_dump_json(indent=1), encoding="utf-8")
+            meta.model_dump_json(indent=1), encoding="utf-8"
+        )
 
     def load_meta(self, doc_id: str) -> DocumentMeta:
         return DocumentMeta.model_validate_json(
-            (self.doc_dir(doc_id) / "meta.json").read_text(encoding="utf-8"))
+            (self.doc_dir(doc_id) / "meta.json").read_text(encoding="utf-8")
+        )
 
     def list_docs(self) -> list[DocumentMeta]:
         docs = []
@@ -59,8 +65,9 @@ class Storage:
             meta_file = d / "meta.json"
             if meta_file.exists():
                 try:
-                    docs.append(DocumentMeta.model_validate_json(
-                        meta_file.read_text(encoding="utf-8")))
+                    docs.append(
+                        DocumentMeta.model_validate_json(meta_file.read_text(encoding="utf-8"))
+                    )
                 except Exception:
                     continue
         return sorted(docs, key=lambda m: m.created_at, reverse=True)

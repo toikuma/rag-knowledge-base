@@ -1,13 +1,45 @@
 # RAG Knowledge Base
 
-PDF 知识库 RAG 服务：MinerU / MiniCPM-OCR 解析 → 父子块切分（继承页码+bbox）→ Embedding + BM25 双路索引 → RRF 混合检索 + Rerank → 带引用的问答 → PDF 原文跳转高亮。
+PDF 知识库 RAG 服务：MinerU / MiniCPM-OCR 解析 → LlamaIndex 切块（携带页码+bbox）→ Qdrant + BM25 双路索引 → 可配置融合检索 + Rerank → 带引用的问答 → PDF 原文跳转高亮。
+
+RAG 引擎基于 **LlamaIndex**（非自研），切块/检索/后处理/查询变换均通过 `backend/rag_config.toml` 配置切换，融合了 RAGFlow（加权融合、标题层级）、QAnything（父子块补上下文、分差裁剪）、kotaemon（召回放大、MMR）等开源项目的成熟实践。
 
 ## 架构
 
 ```
-backend/   FastAPI + Qdrant(本地文件模式) + BM25
-frontend/  React + PDF.js（bbox高亮 + 文本匹配兜底）
+backend/app/rag/   LlamaIndex 引擎层（配置驱动）
+  ├─ settings.py        内网 bge-m3 embedding + LLM 接入
+  ├─ nodes.py           MinerU block → TextNode（kb_doc/page_idx/bbox/标题层级），页眉频率过滤
+  ├─ indexing.py        Qdrant 向量 + docstore 持久化，增删
+  ├─ bm25.py            中文 BM25 适配器（jieba + rank_bm25，BaseRetriever）
+  ├─ retrievers.py      检索器工厂：QueryFusion(relative_score/RRF) / Vector / BM25 / MMR
+  ├─ postprocess.py     rerank + 阈值/相对分差裁剪(QAnything) + 窗口替换 + 长上下文重排
+  ├─ query_transform.py none / HyDE / Step-back
+  └─ engine.py          统一接口 index_document / retrieve / delete
+backend/app/       parsers、storage、s3store、pipeline、chat、mcp_server、main
+frontend/          React + PDF.js（bbox高亮 + 文本匹配兜底）
 ```
+
+## 检索链路（全部可配置）
+
+查询 → [查询变换] → 向量召回 + BM25 召回 → **QueryFusion 融合（relative_score 归一化加权，默认向量 0.3/词项 0.7）** → [MMR] → [rerank] → [阈值+相对分差裁剪] → 父块补上下文 → LLM 生成 [n] 引用 → 前端点击编号跳转 PDF 页并高亮
+
+### rag_config.toml 关键项
+
+- `chunk.split_type`：sentence / hierarchical / semantic / sentence_window
+- `retrieval.retriever`：fusion / vector / bm25
+- `retrieval.fusion_mode`：**relative_score**（默认，RAGFlow 加权思想）/ reciprocal_rank（RRF）/ dist_based_score / simple
+- `retrieval.vector_weight` / `bm25_weight`：融合权重（默认 0.3 / 0.7）
+- `retrieval.similarity_top_k`：首轮召回数（默认 20，召回放大）
+- `retrieval.enable_mmr` / `enable_query_expansion`：MMR 多样性 / 多查询扩展
+- `postprocess.rerank_enabled` / `rerank_type` / `rerank_top_n`：重排开关、类型（`http` / `jev` / `llm`）、保留条数
+  - `http`：任意 OpenAI 风格 `/rerank` 服务（bge-reranker / cohere），配 `RERANK_BASE_URL` + `RERANK_API_KEY`（无鉴权可留空）+ `RERANK_MODEL`
+  - `jev`：JEV 专用评分服务 `/systemone`，配 `JEV_BASE_URL` / `JEV_API_KEY` / `JEV_MODEL`
+  - `llm`：通用 LLM few-shot 选择，复用 `LLM_*` 配置
+- `postprocess.score_threshold` / `relative_score_gap`：绝对阈值 / 相对分差裁剪
+- `query_transform.type`：none / hyde / stepback
+
+改完配置重启后端生效。索引结构（如切块方式）变更需重建文档索引。
 
 ## 后端启动
 
@@ -74,7 +106,7 @@ CORS 说明：MinIO 不支持 S3 PutBucketCors API，默认放行所有源（已
 
 - `PARSER_DEFAULT`：`mineru`（云API）或 `minicpm`（本地 MiniCPM-OCR SDK，需 `pip install minicpm-ocr` 并部署识别服务，配置 `MINICPM_API_URL`=服务地址、`MINICPM_MODEL_NAME`、可选 `MINICPM_LAYOUT_DEVICE`，参考 https://github.com/OpenBMB/MiniCPM-OCR）
 - Embedding/LLM 均为 OpenAI 兼容接口（可指向 OpenAI、DeepSeek、硅基流动等）
-- `RERANK_BASE_URL` 配置后自动启用重排（如硅基流动 `https://api.siliconflow.cn/v1` + `BAAI/bge-reranker-v2-m3`）
+- `RERANK_BASE_URL` 配置后自动启用重排（如硅基流动 `https://api.siliconflow.cn/v1` + `BAAI/bge-reranker-v2-m3`；内网 bge 服务 `http://192.168.30.2:8197/v1` + `bge-reranker-v2-m3`，无需 Key）
 - 未配置 `LLM_API_KEY` 时退化为纯检索模式，仍可验证引用高亮链路
 - 数据默认存于 `backend/data/`（PDF原件、解析结果、chunk元数据、Qdrant、BM25索引）
 
@@ -87,7 +119,3 @@ CORS 说明：MinIO 不支持 S3 PutBucketCors API，默认放行所有源（已
 | DELETE | /api/documents/{id} | 删除文档及索引 |
 | GET | /api/documents/{id}/file | PDF原件 |
 | POST | /api/chat | 问答，返回答案+引用（页码、归一化bbox、原文） |
-
-## 检索链路
-
-查询 → 向量召回(top20) + BM25召回(top20) → RRF融合(0.7/0.3) → 可选Cross-Encoder重排+阈值裁剪 → top8 → 同父块去重、父块补上下文 → LLM生成带[n]引用 → 前端点击编号跳转PDF页并高亮（bbox优先，文本匹配兜底）

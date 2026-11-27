@@ -1,6 +1,7 @@
 from mcp.server.fastmcp import FastMCP
+
 from .config import get_settings
-from .retrieval import hybrid_retrieve
+from .rag.engine import get_engine
 from .s3store import document_url
 from .storage import storage
 
@@ -30,11 +31,10 @@ def list_documents() -> list[dict]:
 
 
 @mcp.tool()
-def search_knowledge(query: str, doc_ids: list[str] | None = None,
-                     top_k: int = 8) -> list[dict]:
+def search_knowledge(query: str, doc_ids: list[str] | None = None, top_k: int = 8) -> list[dict]:
     """在知识库中检索与问题相关的文档片段（向量+BM25混合检索+RRF融合）。
     每个结果包含文本、来源页码page_idx（0起）、归一化bboxes坐标和可渲染的pdf_url。"""
-    hits = hybrid_retrieve(query, doc_ids)[:top_k]
+    hits = get_engine().retrieve(query, doc_ids)[:top_k]
     return [chunk_payload(chunk, score) for chunk, score in hits]
 
 
@@ -43,8 +43,7 @@ def get_document_url(doc_id: str, expires: int = 3600) -> dict:
     """获取文档PDF的访问地址（MinIO预签名URL或本服务文件地址），供外部服务渲染PDF。
     预签名URL有过期时间，expires单位为秒。"""
     storage.load_meta(doc_id)
-    return {"doc_id": doc_id, "url": document_url(doc_id, expires),
-            "expires": expires}
+    return {"doc_id": doc_id, "url": document_url(doc_id, expires), "expires": expires}
 
 
 @mcp.tool()
@@ -70,10 +69,14 @@ def http_app():
         if scope["type"] == "http":
             headers = dict(scope.get("headers") or [])
             if headers.get(b"authorization", b"").decode() != f"Bearer {api_key}":
-                await send({"type": "http.response.start", "status": 401,
-                            "headers": [(b"content-type", b"application/json")]})
-                await send({"type": "http.response.body",
-                            "body": b'{"error":"unauthorized"}'})
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 401,
+                        "headers": [(b"content-type", b"application/json")],
+                    }
+                )
+                await send({"type": "http.response.body", "body": b'{"error":"unauthorized"}'})
                 return
         await app(scope, receive, send)
 

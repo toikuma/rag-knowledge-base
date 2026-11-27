@@ -87,9 +87,7 @@ export default function DocumentList({
         <span className="document-count">{documents.length}</span>
       </div>
 
-      {(error || refreshError) && (
-        <div className="panel-error">{error || refreshError}</div>
-      )}
+      {(error || refreshError) && <div className="panel-error">{error || refreshError}</div>}
 
       <div className="document-list">
         {documents.length === 0 ? (
@@ -127,13 +125,13 @@ export default function DocumentList({
                   {document.status === 'processing' && <span className="mini-spinner" />}
                   {STATUS_LABELS[document.status] || document.status}
                 </span>
-                {document.status === 'ready' && (
-                  <span>{document.chunk_count ?? 0} 个片段</span>
-                )}
+                {document.status === 'ready' && <span>{document.chunk_count ?? 0} 个片段</span>}
                 {document.status === 'processing' && <span>自动刷新</span>}
               </div>
               {document.status === 'error' && document.error && (
-                <p className="document-error" title={document.error}>{document.error}</p>
+                <p className="document-error" title={document.error}>
+                  {document.error}
+                </p>
               )}
             </article>
           ))

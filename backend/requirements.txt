@@ -10,3 +10,8 @@ tiktoken>=0.8
 numpy>=1.26
 boto3>=1.35
 mcp<2
+llama-index-core>=0.14
+llama-index-vector-stores-qdrant
+llama-index-llms-openai-like
+llama-index-llms-openai
+llama-index-embeddings-openai
